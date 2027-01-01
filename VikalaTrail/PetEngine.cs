@@ -597,28 +597,43 @@ public sealed class PetEngine
         targetY = Math.Clamp(targetY, clampTop, bounds.Bottom - 8f);
 
         // Snappy responsive spring with distance-adaptive boost so fast drags NEVER lag far behind!
+        // Uses exact closed-form critically damped spring integration — unconditionally stable at ANY FollowTightness & frame rate (no high-frequency oscillation/flicker!).
         float gapToTarget = MathF.Sqrt((targetX - PosX) * (targetX - PosX) + (targetY - PosY) * (targetY - PosY));
         float distBoost = 1f + Math.Clamp((gapToTarget - petSize * 1.1f) / (petSize * 3.5f), 0f, 0.85f);
         float baseFreq = (_isGrabbing ? 24.0f : 14.2f * distBoost) * settings.FollowTightness;
-        float stiffness = baseFreq * baseFreq;
-        float damping = 2.0f * baseFreq * 0.96f;
 
-        float ax = (targetX - PosX) * stiffness - VelX * damping;
-        float ay = (targetY - PosY) * stiffness - VelY * damping;
-        VelX += ax * dt;
-        VelY += ay * dt;
+        float prevPosX = PosX;
+        float prevPosY = PosY;
+        float nextPosX = PosX, nextVelX = VelX;
+        float nextPosY = PosY, nextVelY = VelY;
+        StepCriticallyDampedSpring(ref nextPosX, ref nextVelX, targetX, baseFreq, dt);
+        StepCriticallyDampedSpring(ref nextPosY, ref nextVelY, targetY, baseFreq, dt);
 
         float maxSpeed = 3800f * settings.FollowTightness;
-        float spd = MathF.Sqrt(VelX * VelX + VelY * VelY);
-        if (spd > maxSpeed)
+        float stepX = nextPosX - prevPosX;
+        float stepY = nextPosY - prevPosY;
+        float stepDist = MathF.Sqrt(stepX * stepX + stepY * stepY);
+        float maxStep = maxSpeed * dt;
+        if (stepDist > maxStep && stepDist > 0.0001f)
         {
-            VelX = VelX / spd * maxSpeed;
-            VelY = VelY / spd * maxSpeed;
+            float scale = maxStep / stepDist;
+            nextPosX = prevPosX + stepX * scale;
+            nextPosY = prevPosY + stepY * scale;
+        }
+
+        float spd = MathF.Sqrt(nextVelX * nextVelX + nextVelY * nextVelY);
+        if (spd > maxSpeed && spd > 0.0001f)
+        {
+            float scale = maxSpeed / spd;
+            nextVelX *= scale;
+            nextVelY *= scale;
             spd = maxSpeed;
         }
 
-        PosX += VelX * dt;
-        PosY += VelY * dt;
+        PosX = nextPosX;
+        PosY = nextPosY;
+        VelX = nextVelX;
+        VelY = nextVelY;
 
         // Jump physics + automatic cushioned landing stage!
         float maxJump = petSize * 0.40f;
@@ -663,9 +678,8 @@ public sealed class PetEngine
                 _facingTarget = lookDx >= 0f ? 1f : -1f;
         }
 
-        float flipForce = (_facingTarget - _facingScale) * 235f - _facingVel * 24f;
-        _facingVel += flipForce * dt;
-        _facingScale = Math.Clamp(_facingScale + _facingVel * dt, -1.06f, 1.06f);
+        StepImplicitSpring(ref _facingScale, ref _facingVel, _facingTarget, 235f, 24f, dt);
+        _facingScale = Math.Clamp(_facingScale, -1.06f, 1.06f);
 
         // Hysteresis between Walk (slow/medium) and Run (fast sprint!)
         if (!_isRunningTier && spd > 225f)
@@ -872,9 +886,8 @@ public sealed class PetEngine
         if (_isGrabbing)
         {
             float targetPend = Math.Clamp(-_cursorVxSmooth * 0.032f, -28f, 28f);
-            float pf = (targetPend - _pendulumDeg) * 115f - _pendulumVel * 9.5f;
-            _pendulumVel += pf * dt;
-            _pendulumDeg = Math.Clamp(_pendulumDeg + _pendulumVel * dt, -34f, 34f);
+            StepImplicitSpring(ref _pendulumDeg, ref _pendulumVel, targetPend, 115f, 9.5f, dt);
+            _pendulumDeg = Math.Clamp(_pendulumDeg, -34f, 34f);
             _tiltDeg += (_pendulumDeg - _tiltDeg) * (1f - MathF.Exp(-dt * 18f));
         }
         else
@@ -889,9 +902,8 @@ public sealed class PetEngine
 
         // (Wheel somersault spring already updated above prior to state lock!)
 
-        float squashForce = (1f - _squashY) * 240f - _squashVel * 18f;
-        _squashVel += squashForce * dt;
-        _squashY = Math.Clamp(_squashY + _squashVel * dt, 0.84f, 1.18f);
+        StepImplicitSpring(ref _squashY, ref _squashVel, 1f, 240f, 18f, dt);
+        _squashY = Math.Clamp(_squashY, 0.84f, 1.18f);
         _squashX = 1f / MathF.Sqrt(_squashY);
 
         if (State == PetState.Sleeping)
@@ -1220,6 +1232,24 @@ public sealed class PetEngine
         using var pen = new Pen(strokeCol, 1.1f);
         g.FillPolygon(b, pts);
         g.DrawPolygon(pen, pts);
+    }
+
+    private static void StepCriticallyDampedSpring(
+        ref float pos, ref float vel, float target, float omega, float dt)
+    {
+        float x0 = pos - target;
+        float c2 = vel + omega * x0;
+        float e = MathF.Exp(-omega * dt);
+        pos = target + (x0 + c2 * dt) * e;
+        vel = (vel - omega * c2 * dt) * e;
+    }
+
+    private static void StepImplicitSpring(
+        ref float pos, ref float vel, float target, float stiffness, float damping, float dt)
+    {
+        float denom = 1f + damping * dt + stiffness * dt * dt;
+        vel = (vel + stiffness * dt * (target - pos)) / denom;
+        pos += vel * dt;
     }
 
     private static float WrapAngle(float a)
