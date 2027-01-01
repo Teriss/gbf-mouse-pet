@@ -1,0 +1,22 @@
+# Build outputs
+VikalaTrail/bin/
+VikalaTrail/obj/
+release/
+*.user
+*.suo
+.vs/
+
+# Raw working assets & legacy experimental files
+raw_assets/
+assets/gbf_vikala/
+assets/parts/
+assets/rig_parts/
+assets/*.png
+
+# Python cache & legacy experimental scripts
+scripts/__pycache__/
+scripts/build_expressions.py
+scripts/export_gbf_animations.py
+scripts/export_official_rig.py
+scripts/process_sprites.py
+scripts/slice_live2d_parts.py

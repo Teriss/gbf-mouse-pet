@@ -1,0 +1,30 @@
+{
+  "id": "my_new_skin",
+  "name": "角色名 · 皮肤名",
+  "shortName": "角色简称",
+  "accentColor": "#E85B8A",
+  "cursorCoreColor": "#EC5C80",
+  "cursorGlowColor": "#FFC676",
+  "rightClickLabel": "技能",
+  "wheelSpinLabel": "转圈",
+  "canvasW": 310,
+  "canvasH": 284,
+  "originX": 160,
+  "originY": 266,
+  "charHeight": 210,
+  "motions": {
+    "wait":         { "frames": 10, "fps": 4.0 },
+    "curious":      { "frames": 5,  "fps": 4.5 },
+    "cheer_hop":    { "frames": 4,  "fps": 5.5 },
+    "walk":         { "frames": 8,  "fps": 11.5 },
+    "run":          { "frames": 8,  "fps": 15.0 },
+    "jump_up":      { "frames": 1,  "fps": 8.0 },
+    "jump_land":    { "frames": 1,  "fps": 8.0 },
+    "happy_dance":  { "frames": 6,  "fps": 5.5 },
+    "grab":         { "frames": 2,  "fps": 7.5 },
+    "dizzy":        { "frames": 4,  "fps": 5.5 },
+    "sleep":        { "frames": 1,  "fps": 1.0 },
+    "summon_mouse": { "frames": 9,  "fps": 5.5 },
+    "cotton_spin":  { "frames": 8,  "fps": 11.5 }
+  }
+}
